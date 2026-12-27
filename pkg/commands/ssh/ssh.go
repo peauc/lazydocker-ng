@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -87,7 +88,11 @@ type tunneledDockerHost struct {
 var _ io.Closer = (*tunneledDockerHost)(nil)
 
 func (t *tunneledDockerHost) Close() error {
-	return t.oSCommand.Kill(t.cmd)
+	if err := t.oSCommand.Kill(t.cmd); err != nil &&
+		!errors.Is(err, os.ErrProcessDone) && !isNoSuchProcess(err) {
+		return err
+	}
+	return nil
 }
 
 func (h *SSHHandler) createDockerHostTunnel(ctx context.Context, remoteHost string) (*tunneledDockerHost, error) {
