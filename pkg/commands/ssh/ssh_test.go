@@ -2,7 +2,9 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"testing"
 
@@ -100,10 +102,28 @@ func TestSSHHandlerHandleSSHDockerHost(t *testing.T) {
 	}
 }
 
-type fakeCmdKiller struct{}
+type fakeCmdKiller struct {
+	err error
+}
 
 func (f *fakeCmdKiller) Kill(cmd *exec.Cmd) error {
-	return nil
+	return f.err
 }
 
 func (f *fakeCmdKiller) PrepareForChildren(cmd *exec.Cmd) {}
+
+func TestTunneledDockerHostCloseIgnoresProcessDone(t *testing.T) {
+	for _, err := range []error{nil, os.ErrProcessDone} {
+		host := &tunneledDockerHost{
+			oSCommand: &fakeCmdKiller{err: err},
+			cmd:        &exec.Cmd{},
+		}
+		assert.NoError(t, host.Close())
+	}
+
+	host := &tunneledDockerHost{
+		oSCommand: &fakeCmdKiller{err: errors.New("kill failed")},
+		cmd:        &exec.Cmd{},
+	}
+	assert.EqualError(t, host.Close(), "kill failed")
+}
